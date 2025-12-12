@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Health & Fitness Tracker</title>
+
+<!-- Chart.js CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        margin: 0;
+        background: #f2f4f8;
+    }
+
+    .container {
+        max-width: 900px;
+        margin: auto;
+        background: white;
+        padding: 20px;
+        border-radius: 12px;
+        margin-top: 30px;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+    }
+
+    h2, h3 {
+        text-align: center;
+        color: #333;
+    }
+
+    input, button, select {
+        width: 100%;
+        padding: 12px;
+        margin-top: 10px;
+        border-radius: 8px;
+        border: 1px solid #ccc;
+        font-size: 16px;
+    }
+
+    button {
+        background: #4CAF50;
+        color: white;
+        cursor: pointer;
+        border: none;
+    }
+
+    button:hover {
+        background: #45a049;
+    }
+
+    #dashboard {
+        display: none;
+    }
+
+    .badge {
+        display: inline-block;
+        padding: 10px 15px;
+        background: gold;
+        border-radius: 10px;
+        margin: 5px;
+        font-weight: bold;
+    }
+
+    canvas {
+        margin-top: 20px;
+    }
+</style>
+</head>
+<body>
+
+<div class="container" id="auth">
+    <h2>Health & Fitness Tracker</h2>
+
+    <h3>User Registration</h3>
+    <input type="text" id="regName" placeholder="Name">
+    <input type="text" id="regUser" placeholder="Username">
+    <input type="password" id="regPass" placeholder="Password">
+    <button onclick="registerUser()">Register</button>
+
+    <h3>Login</h3>
+    <input type="text" id="loginUser" placeholder="Username">
+    <input type="password" id="loginPass" placeholder="Password">
+    <button onclick="loginUser()">Login</button>
+</div>
+
+
+<!-- DASHBOARD -->
+<div class="container" id="dashboard">
+    <h2 id="welcome"></h2>
+
+    <h3>Daily Workout & Diet Log</h3>
+    <input type="number" id="calories" placeholder="Calories eaten">
+    <input type="number" id="workout" placeholder="Workout minutes">
+    <button onclick="addLog()">Add Log</button>
+
+    <h3>Progress Charts</h3>
+    <canvas id="calChart"></canvas>
+    <canvas id="workChart"></canvas>
+
+    <h3>Goal Setting</h3>
+    <input type="number" id="goalMinutes" placeholder="Daily workout goal (minutes)">
+    <button onclick="setGoal()">Save Goal</button>
+
+    <h3>Achievement Badges</h3>
+    <div id="badgeBox"></div>
+
+    <button style="background:#ff5252" onclick="logout()">Logout</button>
+</div>
+
+
+
+<script>
+let currentUser = null;
+
+// ---------- USER SYSTEM ----------
+
+function registerUser() {
+    let name = document.getElementById("regName").value;
+    let user = document.getElementById("regUser").value;
+    let pass = document.getElementById("regPass").value;
+
+    if (!name || !user || !pass) {
+        alert("Fill all fields!");
+        return;
+    }
+
+    if (localStorage.getItem("user_" + user)) {
+        alert("User already exists!");
+        return;
+    }
+
+    let newUser = {
+        name,
+        username: user,
+        password: pass,
+        logs: [],
+        goal: 0,
+        badges: []
+    };
+
+    localStorage.setItem("user_" + user, JSON.stringify(newUser));
+    alert("Registration successful!");
+}
+
+function loginUser() {
+    let user = document.getElementById("loginUser").value;
+    let pass = document.getElementById("loginPass").value;
+
+    let data = localStorage.getItem("user_" + user);
+    if (!data) {
+        alert("User not found!");
+        return;
+    }
+
+    data = JSON.parse(data);
+    if (data.password !== pass) {
+        alert("Incorrect password!");
+        return;
+    }
+
+    currentUser = data;
+    document.getElementById("auth").style.display = "none";
+    document.getElementById("dashboard").style.display = "block";
+    document.getElementById("welcome").textContent = "Welcome, " + currentUser.name;
+
+    updateCharts();
+    loadBadges();
+}
+
+// ---------- LOGGING ----------
+
+function addLog() {
+    let calories = document.getElementById("calories").value;
+    let minutes = document.getElementById("workout").value;
+
+    if (!calories || !minutes) {
+        alert("Fill all fields!");
+        return;
+    }
+
+    currentUser.logs.push({
+        date: new Date().toLocaleDateString(),
+        calories: Number(calories),
+        workout: Number(minutes)
+    });
+
+    // Badge reward
+    if (minutes >= (currentUser.goal || 30)) {
+        if (!currentUser.badges.includes("Goal Crusher")) {
+            currentUser.badges.push("Goal Crusher");
+        }
+    }
+
+    saveUser();
+    updateCharts();
+    loadBadges();
+}
+
+// ---------- GOAL SETTING ----------
+
+function setGoal() {
+    let goal = document.getElementById("goalMinutes").value;
+    if (!goal || goal <= 0) {
+        alert("Enter a valid goal!");
+        return;
+    }
+
+    currentUser.goal = Number(goal);
+    saveUser();
+    alert("Goal saved!");
+}
+
+// ---------- BADGES ----------
+
+function loadBadges() {
+    const box = document.getElementById("badgeBox");
+    box.innerHTML = "";
+
+    currentUser.badges.forEach(b => {
+        box.innerHTML += `<span class="badge">${b}</span>`;
+    });
+}
+
+// ---------- CHARTS ----------
+
+let calChart, workChart;
+
+function updateCharts() {
+    const labels = currentUser.logs.map(l => l.date);
+    const calData = currentUser.logs.map(l => l.calories);
+    const workData = currentUser.logs.map(l => l.workout);
+
+    if (calChart) calChart.destroy();
+    if (workChart) workChart.destroy();
+
+    // Calories chart
+    calChart = new Chart(document.getElementById("calChart"), {
+        type: "line",
+        data: {
+            labels,
+            datasets: [{
+                label: "Calories Eaten",
+                data: calData,
+                borderColor: "#ff9800",
+                fill: false,
+                tension: 0.3
+            }]
+        }
+    });
+
+    // Workout chart
+    workChart = new Chart(document.getElementById("workChart"), {
+        type: "line",
+        data: {
+            labels,
+            datasets: [{
+                label: "Workout Minutes",
+                data: workData,
+                borderColor: "#2196F3",
+                fill: false,
+                tension: 0.3
+            }]
+        }
+    });
+}
+
+// ---------- SAVE & LOGOUT ----------
+
+function saveUser() {
+    localStorage.setItem("user_" + currentUser.username, JSON.stringify(currentUser));
+}
+
+function logout() {
+    currentUser = null;
+    location.reload();
+}
+</script>
+
+</body>
+</html>
